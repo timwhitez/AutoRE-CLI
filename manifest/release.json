@@ -1,43 +1,43 @@
 {
   "artifacts": [
     {
-      "bytes": 18871392,
+      "bytes": 18905376,
       "file_identity": "Mach-O 64-bit arm64 executable, flags:<NOUNDEFS|DYLDLINK|TWOLEVEL|NO_REEXPORTED_DYLIBS|PIE|HAS_TLV_DESCRIPTORS>",
       "path": "bin/macos-arm64/auto-re-cli",
       "rust_target": "aarch64-apple-darwin",
-      "sha256": "a5ef5c1e8e83a1183d388076f03b1de3721401a7e5e2541158b34dbdb4379a23",
+      "sha256": "291727d96a2989a90c6578f514321926deee3c0a392c2532524d675a147b5ebd",
       "signing": "adhoc",
       "target": "macos-arm64"
     },
     {
-      "bytes": 21202496,
+      "bytes": 21153488,
       "file_identity": "Mach-O 64-bit x86_64 executable, flags:<NOUNDEFS|DYLDLINK|TWOLEVEL|NO_REEXPORTED_DYLIBS|PIE|HAS_TLV_DESCRIPTORS>",
       "path": "bin/macos-x86_64/auto-re-cli",
       "rust_target": "x86_64-apple-darwin",
-      "sha256": "36e8166b251cb2f9330d787289955b459a8c3723ab7194229b84f8b94ba896bf",
+      "sha256": "63a0464beba7d8146d970bb945150d96e9404776fe4d82a038447d78ef49087c",
       "signing": "adhoc",
       "target": "macos-x86_64"
     },
     {
-      "bytes": 22143944,
+      "bytes": 22108752,
       "file_identity": "ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 2.0.0, stripped",
       "path": "bin/linux-x86_64/auto-re-cli",
       "rust_target": "x86_64-unknown-linux-gnu",
-      "sha256": "59385bca01257ace6dd34451119c8357ece5482a4993cf5b8968c43ae6aac2b7",
+      "sha256": "fd47fe8953e29434de8e9e53d7711cacfb634e3f1d19e1c53fc7f066f7dca466",
       "signing": "not_applicable",
       "target": "linux-x86_64"
     },
     {
-      "bytes": 18695152,
+      "bytes": 18704056,
       "file_identity": "ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 2.0.0, stripped",
       "path": "bin/linux-arm64/auto-re-cli",
       "rust_target": "aarch64-unknown-linux-gnu",
-      "sha256": "a4a92fed5e44a12f0c94e9ab67765002dbfdff47fe5307720738c9b1976ac04c",
+      "sha256": "ef6620807f87ff44b556286fce00b62bdfd24037cc53ea4022d4e367e2685f86",
       "signing": "not_applicable",
       "target": "linux-arm64"
     },
     {
-      "bytes": 20634624,
+      "bytes": 20592128,
       "file_identity": "PE32+ executable (console) x86-64, for MS Windows, 6 sections",
       "path": "bin/windows-x86_64/auto-re-cli.exe",
       "pe": {
@@ -63,7 +63,7 @@
         "timestamp": 0
       },
       "rust_target": "x86_64-pc-windows-gnullvm",
-      "sha256": "c94da5c539dde2fa4bda5d9720b6d3f08b6634a2bc267794c661659f3f9f7a3e",
+      "sha256": "4b76ed5362659342312ef5d73fbfccc9e8fc5acd06af02df974c22f544e7ffb9",
       "signing": "not_applicable",
       "target": "windows-x86_64"
     }
@@ -107,7 +107,7 @@
     "version": "0.1.15"
   },
   "source_repository": "auto-re_source",
-  "source_revision": "3cf1235dd6d1d10c503c420e2d636d5425d6da6b",
+  "source_revision": "c37ce79e1ea1a9383c4fb9821f33b5e512d48b94",
   "third_party_dependency_count": 71,
   "toolchain": {
     "cargo": "cargo 1.97.1 (c980f4866 2026-06-30)",

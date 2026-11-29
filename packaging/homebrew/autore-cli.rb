@@ -7,20 +7,20 @@ class AutoreCli < Formula
   on_macos do
     if Hardware::CPU.arm?
       url "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.15/AutoRE-CLI-0.1.15-macos-arm64.tar.gz"
-      sha256 "7ec93d132a65683476c66c118c24c3cc0b162cfe79923150cf729b12bde1e163"
+      sha256 "df814d1ec3f639f5e34aaad67e719cf25232a2ef6cdf1e6296d87618193e803b"
     else
       url "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.15/AutoRE-CLI-0.1.15-macos-x86_64.tar.gz"
-      sha256 "dda8a5256af0fe0db6e6d6733e5396ee7558f3571420c32d666fc5250e48ea6d"
+      sha256 "971f0915b40952a0e73feb4e7713f4d1225ecb303e89237124f3535d73caec26"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm? && Hardware::CPU.is_64_bit?
       url "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.15/AutoRE-CLI-0.1.15-linux-arm64.tar.gz"
-      sha256 "88179045a71fb0d803807033ec630fe21eae0fbf2bc6a263f31cc898e2969ece"
+      sha256 "4909169b789a65da42a3f357ea21306b34c47f6993c47499b1dca3f879a7f39d"
     elsif Hardware::CPU.intel? && Hardware::CPU.is_64_bit?
       url "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.15/AutoRE-CLI-0.1.15-linux-x86_64.tar.gz"
-      sha256 "1f9f218dab8bf4f23c9ff445ecb2335229ef4257f8123ec6386b4a210884bc31"
+      sha256 "24fd7c0abcac2531cd542e9a2bf7e3df5bf1d443d5793201f2d5c780281f9d9d"
     else
       odie "AutoRE-CLI has no release for this Linux architecture"
     end
