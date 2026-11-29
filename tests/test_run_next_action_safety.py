@@ -385,6 +385,62 @@ class RunNextActionSafetyTests(unittest.TestCase):
             self.root / "analysis-receipt.json", self.root / "analysis-logs",
         )
 
+    def case_insensitive_volume(self, value: bool = True):
+        # Linux CI is case-sensitive: inject the volume policy that macOS/APFS reports.
+        return mock.patch.object(runner, "_volume_is_case_insensitive", return_value=value, create=True)
+
+    @unittest.skipUnless(hasattr(os, "link"), "requires hard links")
+    def test_hard_link_to_parent_result_is_rejected_as_output(self) -> None:
+        result = self.result_file()
+        alias = self.root / "hardlink.json"
+        os.link(result, alias)
+        with self.assertRaisesRegex(runner.ActionError, "must not overwrite its parent result"):
+            runner.prepare_action(result, "function.selected", alias)
+        self.assertEqual(runner.prepare_action(
+            result, "function.selected", self.root / "next.json")["action_stage"], "function.selected")
+
+    def test_case_only_output_alias_of_parent_is_rejected_on_case_insensitive_volume(self) -> None:
+        result = self.result_file()
+        alias = self.root / "RESULT.JSON"
+        with self.case_insensitive_volume():
+            with self.assertRaisesRegex(runner.ActionError, "must not overwrite its parent result"):
+                runner.prepare_action(result, "function.selected", alias)
+            runner.prepare_action(result, "function.selected", self.root / "other.json")
+        with self.case_insensitive_volume(False):
+            if alias.exists():  # the real volume folds case: file identity still rejects it
+                with self.assertRaisesRegex(runner.ActionError, "must not overwrite its parent result"):
+                    runner.prepare_action(result, "function.selected", alias)
+            else:  # case-sensitive volume: a distinct file
+                runner.prepare_action(result, "function.selected", alias)
+
+    def test_case_only_receipt_and_log_aliases_are_rejected_on_case_insensitive_volume(self) -> None:
+        with self.case_insensitive_volume():
+            with self.assertRaisesRegex(runner.ActionError, "aliases action output"):
+                runner.validate_receipt_sink_separation(
+                    self.caller_prepared(self.root / "page1.json"),
+                    self.root / "PAGE1.JSON", self.root / "PAGE1.JSON.logs")
+            with self.assertRaisesRegex(runner.ActionError, "overlaps a command-owned action sink"):
+                runner.validate_receipt_sink_separation(
+                    self.prepared(self.root / "RUN.JSON.LOGS" / "page"),
+                    self.root / "run.json", self.root / "run.json.logs")
+            runner.validate_receipt_sink_separation(
+                self.caller_prepared(self.root / "page1.json"),
+                self.root / "page2.json", self.root / "page2.json.logs")
+        with self.case_insensitive_volume(False):
+            runner.validate_receipt_sink_separation(
+                self.caller_prepared(self.root / "page1.json"),
+                self.root / "PAGE1.JSON", self.root / "PAGE1.JSON.logs")
+            runner.validate_receipt_sink_separation(
+                self.prepared(self.root / "RUN.JSON.LOGS" / "page"),
+                self.root / "run.json", self.root / "run.json.logs")
+
+    def test_unicode_normalization_alias_is_rejected_on_case_insensitive_volume(self) -> None:
+        with self.case_insensitive_volume():
+            with self.assertRaisesRegex(runner.ActionError, "aliases action output"):
+                runner.validate_receipt_sink_separation(
+                    self.caller_prepared(self.root / "caf\u00e9.json"),
+                    self.root / "cafe\u0301.json", self.root / "other.logs")
+
     def test_literal_tilde_in_argv_is_not_shell_expanded(self) -> None:
         previous = pathlib.Path.cwd()
         try:

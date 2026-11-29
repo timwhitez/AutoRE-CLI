@@ -16,6 +16,7 @@ import stat
 import subprocess  # retained test seam; lifecycle is owned by process_control
 import sys
 import time
+import unicodedata
 from datetime import datetime, timezone
 from typing import Any, BinaryIO, NamedTuple, Optional
 
@@ -37,7 +38,7 @@ SUPPORTED_PROFILES = frozenset({"ai"})
 SUPPORTED_MANIFEST_KINDS = frozenset({"context_bundle", "agent_spill_manifest"})
 # Audited CLI contract, not an execution authorization list. Keep the release
 # fixture and source Clap drift test in sync when auditing another version.
-IDENTITY_CONTRACT_VERSION = "0.1.14"
+IDENTITY_CONTRACT_VERSION = "0.1.15"
 IDENTITY_GLOBAL_VALUE_OPTIONS = ["--output", "--diagnostic-format"]
 IDENTITY_COMMAND_CONTRACT = {
     "aarch64-refs": {
@@ -1224,27 +1225,63 @@ def _command_sink_values(argv: list[str]) -> list[pathlib.Path]:
     return sinks
 
 
+def _volume_is_case_insensitive(directory: pathlib.Path) -> bool:
+    # shortcut: only Darwin reports volume case folding (_PC_CASE_SENSITIVE=11); Windows paths already
+    # compare case-insensitively, other platforms are treated as case-sensitive. Fail closed on error.
+    if sys.platform != "darwin":
+        return False
+    try:
+        return os.pathconf(directory, 11) == 0
+    except (OSError, ValueError):
+        return True
+
+
+def _alias_key(path: pathlib.Path) -> pathlib.PurePath:
+    """Resolved path, folded when its deepest existing ancestor lives on a case-insensitive volume."""
+    path = path.resolve()
+    existing = path
+    while not existing.exists() and existing != existing.parent:
+        existing = existing.parent
+    if not _volume_is_case_insensitive(existing):
+        return path
+    folded = unicodedata.normalize("NFD", unicodedata.normalize("NFD", str(path)).casefold())
+    return pathlib.PurePosixPath(folded)
+
+
+def _same_object(left: pathlib.Path, right: pathlib.Path) -> bool:
+    try:
+        return os.path.samefile(left, right)
+    except OSError:
+        return False
+
+
+def _paths_overlap(left: pathlib.Path, right: pathlib.Path, *, nested: bool = True) -> bool:
+    """File identity when both exist (hard links, case/normalization aliases); folded key otherwise."""
+    if _same_object(left, right):
+        return True
+    left_key, right_key = _alias_key(left), _alias_key(right)
+    return left_key == right_key or (
+        nested and (left_key in right_key.parents or right_key in left_key.parents))
+
+
 def validate_receipt_sink_separation(
     prepared: dict[str, Any],
     receipt: pathlib.Path,
     log_dir: pathlib.Path,
 ) -> None:
-    def overlaps(left: pathlib.Path, right: pathlib.Path) -> bool:
-        return left == right or left in right.parents or right in left.parents
-
     try:
         receipt = receipt.expanduser().resolve()
         log_dir = log_dir.expanduser().resolve()
         argv = prepared["argv"]
         if prepared["command_owned_sink"]:
             for sink in _command_sink_values(argv):
-                if overlaps(receipt, sink) or overlaps(log_dir, sink):
+                if _paths_overlap(receipt, sink) or _paths_overlap(log_dir, sink):
                     raise ActionError(
                         "receipt or log path overlaps a command-owned action sink"
                     )
             return
         output = pathlib.Path(argv[-1]).resolve()
-        if overlaps(receipt, output) or overlaps(log_dir, output):
+        if _paths_overlap(receipt, output) or _paths_overlap(log_dir, output):
             raise ActionError("receipt or log path aliases action output")
     except ActionError:
         raise
@@ -1482,7 +1519,7 @@ def prepare_action(
         if output is None:
             raise ActionError("selected action requires a new explicit --output path")
         output = output.expanduser().resolve()
-        if output == result_path:
+        if _paths_overlap(output, result_path, nested=False):
             raise ActionError("selected action output must not overwrite its parent result")
         if not output.parent.is_dir():
             raise ActionError(

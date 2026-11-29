@@ -13,6 +13,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+READER_SPEC = importlib.util.spec_from_file_location(
+    'read_result_in_process', Path(__file__).resolve().parents[1] / 'skills/auto-re/scripts/read_result.py')
+reader = importlib.util.module_from_spec(READER_SPEC)
+READER_SPEC.loader.exec_module(reader)
 subprocess_timeout = runpy.run_path(str(Path(__file__).with_name("subprocess_timeout.py")))["subprocess_timeout"]
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +27,7 @@ class ReadResultTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix='autore-read-result-')
         self.addCleanup(self.directory.cleanup)
-        self.root = Path(self.directory.name)
+        self.root = Path(self.directory.name).resolve()  # '..' cases need a canonical root (macOS /var alias)
         self.path = self.root / 'analysis.json'
 
     def write(self, value):
@@ -120,30 +124,43 @@ class ReadResultTests(unittest.TestCase):
             self.assertEqual(result['error'], expected)
             self.assertNotIn('next_offset', result)
 
-    def test_terminal_array_page_uses_inclusive_complete_envelope_budget(self):
-        def encoded(value):
-            return json.dumps(value, separators=(',', ':')).encode() + b'\n'
+    def terminal_budget_fixture(self, items, extra=0):
+        source = {'path': '/retained.json', 'sha256': 'a' * 64, 'bytes': 0}
+        document = {'warnings': [''], 'items': items}
+        small = reader.build_view(document, source, '/items', ['items'], 0, reader.DEFAULT_LIMIT)
+        document['warnings'][0] = 'x' * (reader.MAX_OUTPUT_BYTES - len(small) + extra)
+        return document, source
 
-        for delta in (-1, 0, 1):
-            with self.subTest(bytes=16 * 1024 + delta):
-                self.path.write_bytes(encoded({'items': ['a', 0]}))
-                expected = self.run_helper('/items')
-                length = 15800
-                for _ in range(6):
-                    expected['data'][0] = 'a' * length
-                    raw = encoded({'items': expected['data']})
-                    self.path.write_bytes(raw)
-                    expected['source'].update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
-                    length += 16 * 1024 + delta - len(encoded(expected))
-                self.assertEqual(len(encoded(expected)), 16 * 1024 + delta)
-                result = self.run_helper('/items', ok=delta <= 0)
-                if delta <= 0:
-                    self.assertEqual(result, expected)
-                    self.assertEqual(result['selection']['returned_items'], 2)
-                    self.assertFalse(result['selection']['has_more'])
-                    self.assertNotIn('next_offset', result['selection'])
-                else:
-                    self.assertEqual(result['error'], 'value_too_large')
+    def test_single_terminal_item_uses_actual_envelope_budget(self):
+        document, source = self.terminal_budget_fixture([0])
+        encoded = reader.build_view(document, source, '/items', ['items'], 0, reader.DEFAULT_LIMIT)
+        self.assertEqual(len(encoded), reader.MAX_OUTPUT_BYTES)
+        page = json.loads(encoded)
+        self.assertEqual(page['data'], [0])
+        self.assertFalse(page['selection']['has_more'])
+        self.assertNotIn('next_offset', page['selection'])
+
+    def test_complete_terminal_page_can_fit_when_nonterminal_prefix_does_not(self):
+        document, source = self.terminal_budget_fixture([0, 1], extra=-2)
+        encoded = reader.build_view(document, source, '/items', ['items'], 0, reader.DEFAULT_LIMIT)
+        self.assertEqual(json.loads(encoded)['data'], [0, 1])
+        self.assertEqual(len(encoded), reader.MAX_OUTPUT_BYTES - 2)
+        prefix = json.loads(encoded)
+        prefix['data'] = [0]
+        prefix['selection'].update(returned_items=1, has_more=True, next_offset=1)
+        self.assertGreater(len(reader._encoded(prefix)), reader.MAX_OUTPUT_BYTES)
+        # The full terminal suffix is ineligible when the caller requested one item.
+        with self.assertRaises(reader.ViewError):
+            reader.build_view(document, source, '/items', ['items'], 0, 1)
+
+    def test_array_budget_rejects_one_byte_over_and_large_final_item(self):
+        document, source = self.terminal_budget_fixture([0], extra=1)
+        with self.assertRaises(reader.ViewError):
+            reader.build_view(document, source, '/items', ['items'], 0, reader.DEFAULT_LIMIT)
+        document = {'items': [0, 'x' * reader.MAX_OUTPUT_BYTES]}
+        page = json.loads(reader.build_view(document, source, '/items', ['items'], 0, reader.DEFAULT_LIMIT))
+        self.assertEqual(page['data'], [0])
+        self.assertEqual(page['selection']['next_offset'], 1)
 
     def test_malformed_json_is_bounded_domain_error(self):
         for data in [b'{"a":1,"a":2}', b'{"a":NaN}', b'{"a":Infinity}', b'{"a":1e999}',
@@ -182,6 +199,125 @@ class ReadResultTests(unittest.TestCase):
             self.assertEqual(p.returncode, code)
             if not code:
                 self.assertEqual(json.loads(p.stdout)['data'], 'B')
+
+    def read_path(self, path, *args):
+        return subprocess.run([sys.executable, '-B', str(SCRIPT), str(path), '--pointer', '/source', *args],
+                              capture_output=True, timeout=subprocess_timeout(5))
+
+    def read_in_process(self, path, approved=()):
+        """read_source with the system-alias predicate injected: only links named in `approved` are aliases."""
+        approved = {Path(link) for link in approved}
+        with patch.object(reader, 'is_system_alias', side_effect=lambda link, *_: Path(link) in approved):
+            try:
+                return reader.read_source(path, None)
+            except reader.ViewError as error:
+                return error.args[0]
+
+    def alias_tree(self):
+        (self.root / 'real/inner').mkdir(parents=True)
+        (self.root / 'real/analysis.json').write_text('{"source":"B"}')
+        (self.root / 'real/inner/analysis.json').write_text('{"source":"C"}')
+        (self.root / 'alias').symlink_to('real', target_is_directory=True)  # relative, like macOS /var
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX symlink fixture')
+    def test_system_alias_ancestor_is_followed_to_the_canonical_target(self):
+        self.alias_tree()
+        document, source = self.read_in_process(self.root / 'alias/analysis.json', [self.root / 'alias'])
+        self.assertEqual(document['source'], 'B')
+        self.assertEqual(source['path'], str(self.root / 'real/analysis.json'))
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX symlink fixture')
+    def test_user_created_symlinked_ancestors_are_rejected(self):
+        self.alias_tree()
+        (self.root / 'tree').mkdir()
+        (self.root / 'tree/results').symlink_to(self.root / 'real', target_is_directory=True)
+        (self.root / 'real/creds.json').write_text('{"source":"private"}')
+        for path in (self.root / 'tree/results/creds.json',  # link inside the tree
+                     self.root / 'alias/analysis.json'):      # link above the tree
+            with self.subTest(path=path):
+                self.assertEqual(self.read_in_process(path), 'source_unavailable')
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX symlink fixture')
+    def test_trusted_alias_does_not_hide_a_later_untrusted_link(self):
+        self.alias_tree()
+        (self.root / 'real/link').symlink_to(self.root / 'real/inner', target_is_directory=True)
+        path = self.root / 'alias/link/analysis.json'
+        self.assertEqual(self.read_in_process(path, [self.root / 'alias']), 'source_unavailable')
+        document, _ = self.read_in_process(path, [self.root / 'alias', self.root / 'real/link'])
+        self.assertEqual(document['source'], 'C')  # control: both links trusted
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX symlink fixture')
+    def test_system_alias_ancestor_still_rejects_link_and_special_leaf(self):
+        self.alias_tree()
+        (self.root / 'real/leaf.json').symlink_to(self.root / 'real/analysis.json')
+        os.mkfifo(self.root / 'real/fifo.json')
+        for name in ('leaf.json', 'fifo.json', 'missing.json'):
+            with self.subTest(name=name):
+                self.assertEqual(self.read_in_process(self.root / 'alias' / name, [self.root / 'alias']),
+                                 'source_unavailable')
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX symlink fixture')
+    def test_alias_ancestor_change_after_read_is_source_changed(self):
+        self.alias_tree()
+        real, calls = reader.system_alias_root, []
+        def moved(directory):
+            calls.append(directory)
+            return real(directory) if len(calls) == 1 else self.root / 'elsewhere'
+        with patch.object(reader, 'is_system_alias', return_value=True), \
+                patch.object(reader, 'system_alias_root', side_effect=moved):
+            with self.assertRaises(reader.ViewError) as caught:
+                reader.read_source(self.root / 'alias/analysis.json', None)
+        self.assertEqual(caught.exception.args[0], 'source_changed')
+
+    def test_system_alias_predicate_needs_root_link_in_root_owned_non_writable_directory(self):
+        def meta(mode, uid):
+            return os.stat_result((mode, 1, 1, 1, uid, 0, 0, 0, 0, 0))
+        link = lambda uid: meta(stat.S_IFLNK | 0o755, uid)
+        directory = lambda mode, uid: meta(stat.S_IFDIR | mode, uid)
+        cases = [(link(0), directory(0o755, 0), True),
+                 (link(0), directory(0o1777, 0), False),   # sticky world-writable /tmp-like parent
+                 (link(0), directory(0o775, 0), False),
+                 (link(0), directory(0o755, 501), False),  # user-owned parent
+                 (link(501), directory(0o755, 0), False),  # user-created link
+                 (meta(stat.S_IFREG | 0o644, 0), directory(0o755, 0), False)]
+        for link_meta, parent_meta, expected in cases:
+            with self.subTest(link_mode=oct(link_meta.st_mode), link_uid=link_meta.st_uid,
+                              parent_mode=oct(parent_meta.st_mode), parent_uid=parent_meta.st_uid):
+                self.assertEqual(reader.is_system_alias(Path('/x'), link_meta, parent_meta),
+                                 expected and os.name == 'posix')
+        # A root-owned link below the top level is not a system alias (a root-run host unpacks such links).
+        self.assertFalse(reader.is_system_alias(Path('/tree/x'), link(0), directory(0o755, 0)))
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX symlink fixture')
+    def test_verifier_receipt_paths_are_canonical_and_readable_under_aliased_tmpdir(self):
+        real_tmp = self.root / 'real-tmp'
+        real_tmp.mkdir()
+        (self.root / 'alias-tmp').symlink_to(real_tmp, target_is_directory=True)
+        payload = b'{"source":"verified"}'
+        (self.root / 'payload.json').write_bytes(payload)
+        manifest = self.root / 'manifest.json'
+        manifest.write_text(json.dumps({
+            'schema_version': '0.1.0', 'owner': 'auto-re-cli', 'kind': 'context_bundle',
+            'files': [{'path': 'payload.json', 'ownership': 'command', 'bytes': len(payload),
+                       'sha256': hashlib.sha256(payload).hexdigest()}], 'next_actions': []}))
+        verifier = SCRIPT.with_name('verify_bundle.py')
+        receipt = self.root / 'receipt.json'
+        env = dict(os.environ, TMPDIR=str(self.root / 'alias-tmp'))
+        done = subprocess.run([sys.executable, '-B', str(verifier), str(manifest), '--receipt', str(receipt)],
+                              capture_output=True, env=env, timeout=subprocess_timeout(10))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        data = json.loads(receipt.read_text())
+        self.assertEqual(data['verified_root'], os.path.realpath(data['verified_root']))
+        copy = data['files'][0]['path']
+        self.assertEqual(copy, os.path.realpath(copy))
+        self.assertTrue(copy.startswith(str(real_tmp)))
+        p = self.read_path(copy, '--expected-sha256', data['files'][0]['sha256'])
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.loads(p.stdout)['data'], 'verified')
+        cleaned = subprocess.run([sys.executable, '-B', str(verifier), '--cleanup-receipt', str(receipt)],
+                                 capture_output=True, env=env, timeout=subprocess_timeout(10))
+        self.assertEqual(cleaned.returncode, 0, cleaned.stderr)
+        self.assertFalse(Path(data['verified_root']).exists())
 
     def test_input_limit_pointer_limit_and_bad_digest_before_open(self):
         self.write({})
@@ -248,7 +384,7 @@ class ReadResultTests(unittest.TestCase):
     def test_source_numerals_are_emitted_exactly(self):
         # Fixtures are raw numerals; Decimal is the oracle, never binary64 equality.
         numerals = ['1e-400', '9007199254740993.0', '1.0000000000000001', '-0.0', '0.1',
-                    '1.5E+300', '12345678901234567890', '-0', '-0e0', '0']
+                    '1.5E+300', '12345678901234567890']
         raw = ('{"status":%s,"scalar":%s,"object":{"n":%s},"items":[%s]}' % (
             numerals[1], numerals[0], numerals[2], ','.join(numerals))).encode()
         for pointer, expected in [('/scalar', numerals[0]), ('/object', '{"n":%s}' % numerals[2]),
@@ -266,14 +402,22 @@ class ReadResultTests(unittest.TestCase):
         signed = json.loads(p.stdout, parse_float=Decimal)['data'][3]
         self.assertEqual(signed.as_tuple(), Decimal('-0.0').as_tuple())
 
-    def test_integer_negative_zero_is_retained_in_scalars_objects_and_boundaries(self):
-        raw = b'{"status":-0,"scalar":-0,"object":{"n":-0}}'
-        for pointer, expected in (('/scalar', b'-0'), ('/object', b'{"n":-0}')):
+    def test_integer_negative_zero_survives_every_view_surface(self):
+        raw = b'{"status":-0,"scalar":-0,"object":{"n":-0},"items":[-0,0,-1]}'
+        for pointer, expected in [('/scalar', b'-0'), ('/object', b'{"n":-0}'),
+                                  ('/items', b'[-0,0,-1]')]:
             with self.subTest(pointer=pointer):
                 result = self.run_raw(raw, pointer)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(b'"data":' + expected, result.stdout)
-                self.assertIn(b'"pointer":"/status","value":-0', result.stdout)
+                self.assertIn(b'"value":-0', result.stdout)
+                self.assertLessEqual(len(result.stdout), reader.MAX_OUTPUT_BYTES)
+        result = self.run_raw(raw, '/items', '--limit', '1')
+        page = json.loads(result.stdout)
+        self.assertIn(b'"data":[-0]', result.stdout)
+        self.assertEqual(page['selection']['next_offset'], 1)
+        result = self.run_raw(raw, '/items', '--offset', '1', '--limit', '2')
+        self.assertIn(b'"data":[0,-1]', result.stdout)
 
     def test_exact_numerals_count_toward_page_budget(self):
         numeral = '1.' + '0' * 1000 + '1'
@@ -295,3 +439,37 @@ class ReadResultTests(unittest.TestCase):
                 p = self.run_raw(('{"n":%s}' % numeral).encode(), '/n')
                 self.assertEqual(p.returncode, 1)
                 self.assertEqual(json.loads(p.stderr)['error'], 'invalid_json_or_structure')
+
+    def test_terminal_array_page_uses_inclusive_complete_envelope_budget(self):
+        def encoded(value):
+            return json.dumps(value, separators=(',', ':')).encode() + b'\n'
+
+        for delta in (-1, 0, 1):
+            with self.subTest(bytes=16 * 1024 + delta):
+                self.path.write_bytes(encoded({'items': ['a', 0]}))
+                expected = self.run_helper('/items')
+                length = 15800
+                for _ in range(6):
+                    expected['data'][0] = 'a' * length
+                    raw = encoded({'items': expected['data']})
+                    self.path.write_bytes(raw)
+                    expected['source'].update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+                    length += 16 * 1024 + delta - len(encoded(expected))
+                self.assertEqual(len(encoded(expected)), 16 * 1024 + delta)
+                result = self.run_helper('/items', ok=delta <= 0)
+                if delta <= 0:
+                    self.assertEqual(result, expected)
+                    self.assertEqual(result['selection']['returned_items'], 2)
+                    self.assertFalse(result['selection']['has_more'])
+                    self.assertNotIn('next_offset', result['selection'])
+                else:
+                    self.assertEqual(result['error'], 'value_too_large')
+
+    def test_integer_negative_zero_is_retained_in_scalars_objects_and_boundaries(self):
+        raw = b'{"status":-0,"scalar":-0,"object":{"n":-0}}'
+        for pointer, expected in (('/scalar', b'-0'), ('/object', b'{"n":-0}')):
+            with self.subTest(pointer=pointer):
+                result = self.run_raw(raw, pointer)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(b'"data":' + expected, result.stdout)
+                self.assertIn(b'"pointer":"/status","value":-0', result.stdout)

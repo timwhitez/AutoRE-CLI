@@ -102,6 +102,12 @@ UTF-8 应严格校验，不能悄悄替换非法字节。不要执行样本专�
 和旧注册位置可能不同。确定目标版本后按受管安装流程更新，不能关闭检查或静默删除
 其他注册。发行文档描述的是该发行版本，不一定是 PATH 当前选择的分析器。
 
+诊断按活动客户端检查注册：Codex 使用当前 `.agents` 和旧版 `.codex` 位置，Trae
+使用 `.trae` 或 `TRAE_HOME`。托管标记记录自定义安装位置所属的客户端。项目级
+注册中，Codex 使用 `.agents/skills/auto-re`，Trae 使用 `.trae/skills/auto-re`；
+正常的双客户端安装不会被计为重复注册。工作目录在 Git 仓库内时，还检查直到仓库根
+的各级父目录；不在仓库内时不检查父目录，与 agent 宿主实际加载的位置一致。
+
 显式检查未安装的 checkout 时，运行
 `python3 skills/auto-re/scripts/skill_doctor.py --checkout --cli <checkout-cli>`。
 这会将另一个已安装 Skill 与客户端重复注册区分开；已安装 Skill 仍使用常规诊断。

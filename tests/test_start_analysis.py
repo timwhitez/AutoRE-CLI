@@ -28,7 +28,7 @@ class StartAnalysisTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="autore-first-evidence-")
         self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
+        self.root = Path(self.temporary.name).resolve(strict=True)
         self.skill = self.root / "skill"
         shutil.copytree(SKILL, self.skill, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         self.launcher = self.skill / "scripts" / "start_analysis.py"
@@ -83,11 +83,11 @@ class StartAnalysisTests(unittest.TestCase):
         self.env.pop("AUTORE_TEST_VERSION", None)
         self.env.pop("AUTORE_TEST_MODE", None)
 
-    def invoke(self, *extra, cli=None, output=None, target=None):
+    def invoke(self, *extra, cli=None, output=None, target=None, cwd=None):
         completed = subprocess.run(
             [sys.executable, str(self.launcher), str(target or self.target),
              "--result-dir", str(output or self.output), "--cli", str(cli or self.cli), *extra],
-            cwd=self.root, env=self.env, text=True, capture_output=True, timeout=subprocess_timeout(),
+            cwd=cwd or self.root, env=self.env, text=True, capture_output=True, timeout=subprocess_timeout(),
         )
         self.assertEqual(self.target.read_bytes(), self.original)
         self.assertFalse(self.marker.exists(), "target bytes executed")
@@ -328,8 +328,42 @@ class StartAnalysisTests(unittest.TestCase):
     def test_duplicate_registration_keeps_doctor_gate(self):
         duplicate = self.home / ".agents" / "skills" / "auto-re"
         duplicate.mkdir(parents=True)
-        (duplicate / "SKILL.md").write_text("---\nname: auto-re\n---\n")
+        (duplicate / "SKILL.md").write_text(
+            "---\nname: auto-re\ndescription: bounded static analysis\n---\n"
+        )
         completed = self.invoke()
+        self.assert_blocked(completed)
+        self.assertIn("duplicate", completed.stderr)
+
+    def require_outside_git_workspace(self):
+        if any((parent / ".git").exists() for parent in [self.root, *self.root.parents]):
+            self.skipTest("the temporary directory is inside a Git workspace")
+
+    def write_registration(self, directory):
+        registration = directory / ".agents" / "skills" / "auto-re"
+        registration.mkdir(parents=True)
+        (registration / "SKILL.md").write_text(
+            "---\nname: auto-re\ndescription: bounded static analysis\n---\n"
+        )
+        return registration
+
+    def test_ancestor_registration_outside_git_workspace_does_not_block(self):
+        # Outside a Git repository the host loads only <cwd>/.agents/skills, so
+        # a registration in a parent directory is not a duplicate (#548).
+        self.require_outside_git_workspace()
+        self.write_registration(self.root)
+        case = self.root / "cases" / "case1"
+        case.mkdir(parents=True)
+        completed = self.invoke(cwd=case)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(len(self.analysis_calls()), 1)
+
+    def test_cwd_registration_outside_git_workspace_keeps_doctor_gate(self):
+        self.require_outside_git_workspace()
+        case = self.root / "cases" / "case1"
+        case.mkdir(parents=True)
+        self.write_registration(case)
+        completed = self.invoke(cwd=case)
         self.assert_blocked(completed)
         self.assertIn("duplicate", completed.stderr)
 

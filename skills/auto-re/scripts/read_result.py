@@ -10,6 +10,7 @@ import math
 import os
 import pathlib
 import re
+import stat
 import sys
 
 sys.dont_write_bytecode = True
@@ -55,7 +56,7 @@ def _bounded_int(value):
 
 
 class ExactInt(int):
-    """Retain the integer spelling that Python's int would normalize."""
+    """Retain the only JSON integer spelling that ordinary int would change."""
     def __new__(cls, token):
         value = super().__new__(cls, token)
         value.token = token
@@ -63,6 +64,17 @@ class ExactInt(int):
 
     def __deepcopy__(self, memo):
         return self
+
+
+def contract_validation_view(value):
+    """Normalize token-carrying integers only for strict contract type checks."""
+    if isinstance(value, ExactInt):
+        return int(value)
+    if isinstance(value, dict):
+        return {key: contract_validation_view(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [contract_validation_view(item) for item in value]
+    return value
 
 
 class ExactFloat(float):
@@ -77,7 +89,7 @@ class ExactFloat(float):
 
 
 def exact_json(value, *, sort_keys=False):
-    """Compact JSON bytes that re-emit retained source number tokens unchanged."""
+    """Compact JSON bytes that re-emit source number tokens unchanged."""
     def emit(item):
         if isinstance(item, (ExactInt, ExactFloat)):
             return item.token
@@ -90,6 +102,39 @@ def exact_json(value, *, sort_keys=False):
     return emit(value).encode('utf-8')
 
 
+def is_system_alias(path, link, parent):
+    """POSIX system alias such as macOS /var: root-owned link directly in a root-owned, non-group/other-writable '/'."""
+    # Directly in '/' only: when this process runs as root, every link it unpacks is root-owned too.
+    return (os.name == 'posix' and path.parent == pathlib.Path(path.anchor) and stat.S_ISLNK(link.st_mode)
+            and link.st_uid == 0 and parent.st_uid == 0 and not parent.st_mode & (stat.S_IWGRP | stat.S_IWOTH))
+
+
+def system_alias_root(directory):
+    """Walk an absolute '..'-free directory from its anchor; follow only system aliases, then keep walking."""
+    current = pathlib.Path(directory.anchor)
+    parts = list(directory.parts[1:])
+    hops = 0
+    while parts:
+        candidate = current / parts.pop(0)
+        metadata = candidate.lstat()
+        if verifier.path_is_indirection(candidate, metadata):
+            hops += 1
+            if hops > 40 or not is_system_alias(candidate, metadata, current.lstat()):
+                raise verifier.ValidationError(f'symlinked result ancestor is not a system alias: {candidate}')
+            target = pathlib.Path(os.readlink(candidate))
+            if '..' in target.parts:
+                raise verifier.ValidationError(f'system alias target is not canonical: {candidate}')
+            if target.is_absolute():
+                current, parts = pathlib.Path(target.anchor), list(target.parts[1:]) + parts
+            else:
+                parts = list(target.parts) + parts
+        elif stat.S_ISDIR(metadata.st_mode):
+            current = candidate
+        else:
+            raise verifier.ValidationError(f'result ancestor is not a directory: {candidate}')
+    return current
+
+
 def read_source(path, expected, *, parse_float=ExactFloat):
     if expected is not None and not re.fullmatch(r'[0-9a-f]{64}', expected):
         raise ViewError('invalid_expected_sha256')
@@ -97,13 +142,22 @@ def read_source(path, expected, *, parse_float=ExactFloat):
     if not path.is_absolute():
         path = pathlib.Path.cwd() / path  # Do not collapse symlink/../ components before inspection.
     try:
-        handle, opened = verifier.open_regular_file_stably(path, pathlib.Path(path.anchor), 'result')
+        # With '..', keep the strict walk from the anchor so link/../x is never folded to another file.
+        # Without it, only root-owned system aliases (macOS /var) may be followed above the leaf.
+        root = pathlib.Path(path.anchor)
+        parent = path.parent
+        if '..' not in path.parts:
+            root = system_alias_root(parent)
+            path = root / path.name
+        handle, opened = verifier.open_regular_file_stably(path, root, 'result')
         with handle:
             if opened.st_size > runner.ACTION_RESULT_POLICY.max_encoded_bytes:
                 raise ViewError('input_too_large')
             data = runner._read_bounded_control_bytes(handle, runner.ACTION_RESULT_POLICY)
             after = os.fstat(handle.fileno())
-            current = verifier.regular_file_without_links(path, pathlib.Path(path.anchor))
+            current = verifier.regular_file_without_links(path, root)
+            if root != pathlib.Path(path.anchor) and system_alias_root(parent) != root:
+                raise ViewError('source_changed')
             for metadata in (after, current):
                 if (not verifier.metadata_matches_opened(opened, metadata, 'result')
                         or metadata.st_size != opened.st_size
@@ -220,21 +274,6 @@ def build_view(document, source, pointer, tokens, offset, limit):
               'boundary_capture_complete': True, 'analysis_completeness': 'not_evaluated'}
     if is_array:
         selection.update(total_items=len(value), returned_items=0)
-        if offset < len(value):
-            selection.update(has_more=True, next_offset=offset + 1)
-        if len(value) - offset <= limit:
-            # Removing continuation metadata can make the terminal page smaller
-            # than a prefix. Check it before applying the monotone prefix budget.
-            result['data'] = value[offset:]
-            selection.update(returned_items=len(value) - offset, has_more=False)
-            selection.pop('next_offset', None)
-            terminal = _encoded(result)
-            if len(terminal) <= MAX_OUTPUT_BYTES:
-                return terminal
-            result.pop('data')
-            selection.update(returned_items=0)
-            if offset < len(value):
-                selection.update(has_more=True, next_offset=offset + 1)
     if len(_encoded(result)) > MAX_OUTPUT_BYTES:
         raise ViewError('boundary_too_large')
     if not is_array:
@@ -244,8 +283,19 @@ def build_view(document, source, pointer, tokens, offset, limit):
             raise ViewError('value_too_large')
         return encoded
     result['data'] = []
+    end = min(len(value), offset + limit)
+    if end == len(value):
+        # A terminal page omits next_offset and can be smaller than an earlier
+        # nonterminal prefix. Try the complete eligible suffix before pruning.
+        result['data'] = value[offset:end]
+        selection['returned_items'] = end - offset
+        terminal = _encoded(result)
+        if len(terminal) <= MAX_OUTPUT_BYTES:
+            return terminal
+        result['data'] = []
+        selection['returned_items'] = 0
     encoded = None
-    for index in range(offset, min(len(value), offset + limit)):
+    for index in range(offset, end):
         result['data'].append(value[index])
         next_offset = index + 1
         selection.update(returned_items=next_offset - offset, has_more=next_offset < len(value))
@@ -337,6 +387,8 @@ def build_recovery_view(document, source, pointer, tokens, mode, position, limit
     encoded = None
     for index, name in enumerate(list(value)[position:end], position):
         child = pointer + '/' + name.replace('~', '~0').replace('/', '~1')
+        if '\x00' in child:
+            raise ViewError('pointer_not_cli_representable')
         if len(child.encode('utf-8')) > 1024:
             if encoded is None:
                 raise ViewError('value_too_large')

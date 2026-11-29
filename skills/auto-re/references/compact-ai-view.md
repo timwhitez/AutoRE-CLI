@@ -11,7 +11,7 @@ python3 <skill-dir>/scripts/compact_result.py <retained-ai.json> \
 ```
 
 Choose a fresh output file and retain the original. The input uses the existing
-stable-file, no-symlink, 64 MiB reader policy and its JSON shape limits. A changed
+stable-file, no-symlink-leaf (only root-owned top-level system-alias ancestors; see the symlink policy in the evidence contract), 64 MiB reader policy and its JSON shape limits. A changed
 hash stops with `source_changed`; unsupported versions/profiles/roots fail closed.
 The helper writes normalized JSON to stdout and never modifies its source.
 Source float numerals remain exact, including underflow and signed zero, in both
@@ -24,6 +24,10 @@ The completed candidate must also satisfy the shared reader's byte, depth,
 value-count, container-entry and string-byte limits. Otherwise it returns the
 complete normalized original, with every field intact. Reference insertion that
 would exceed the depth limit therefore falls back safely.
+Supported report section selections may have `functions: null`, including a
+summary-only report. Validate the complete result contract, then return that
+unchanged normalized document when there is no function metadata to compact.
+The nullable report field does not permit null functions in a decompile result.
 This is a compatibility gate, not a model token claim. No CLI profile changes.
 
 A compact result has `kind=auto_re_compact_ai_view`, `schema_version=0.1.0` and

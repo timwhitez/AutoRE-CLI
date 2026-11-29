@@ -122,6 +122,15 @@ workflow after selecting the intended version; do not disable the check or
 silently delete another registration. Release documentation describes that
 release, not necessarily the analyzer currently selected by PATH.
 
+Diagnosis checks registrations for the active client: Codex uses the current
+`.agents` and legacy `.codex` locations, while Trae uses `.trae` or `TRAE_HOME`.
+The managed marker identifies custom installation targets. Project-level
+registrations use `.agents/skills/auto-re` for Codex and `.trae/skills/auto-re`
+for Trae. A normal installation for both clients is not a duplicate.
+Inside a Git repository, diagnosis also checks every parent directory up to
+the repository root; outside a repository it does not check parent directories,
+matching what the agent host loads.
+
 For an explicit unmanaged checkout, run
 `python3 skills/auto-re/scripts/skill_doctor.py --checkout --cli <checkout-cli>`.
 This distinguishes one installed alternative from duplicate registrations; use
