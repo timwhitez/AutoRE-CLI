@@ -4,6 +4,12 @@ All notable changes to the public AutoRE-CLI distribution are recorded here.
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-11-29
+
+- Fix bare batch-manifest paths, exact JSON integer handling, hyphen-prefixed inputs in function continuations and zero-length function pages.
+- Align command help and machine-readable descriptions with the four commands’ supported output options.
+- Rebuild all five CLI binaries with the paired 0.1.15 Skill. See the [release notes](release-notes/v0.1.15.md) for build provenance and platform coverage.
+
 ## [0.1.14] - 2026-11-12
 
 - Rebuild the five supported platform binaries from the current source release and ship the matching 0.1.14 Agent Skill.

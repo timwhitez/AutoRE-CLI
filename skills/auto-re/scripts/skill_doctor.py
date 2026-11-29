@@ -194,7 +194,25 @@ def is_auto_re_skill(path: pathlib.Path) -> bool:
         text = data.decode("utf-8")
     except (DoctorError, UnicodeDecodeError):
         return False
-    return bool(re.search(r"^name:\s*auto-re\s*$", text, re.MULTILINE))
+    lines = text.splitlines()
+    if not lines or lines[0] != "---":
+        return False
+    fields: dict[str, str] = {}
+    for line in lines[1:]:
+        if line == "---":
+            return set(fields) == {"name", "description"} and fields["name"] == SKILL_NAME
+        key, separator, value = line.partition(":")
+        key, value = key.strip(), value.strip()
+        if not separator or key not in {"name", "description"} or key in fields:
+            return False
+        if value.startswith('"') or value.endswith('"'):
+            if len(value) < 2 or not (value.startswith('"') and value.endswith('"')):
+                return False
+            value = value[1:-1]
+        if not value.strip():
+            return False
+        fields[key] = value
+    return False
 
 
 def default_candidate_roots(
@@ -216,11 +234,21 @@ def default_candidate_roots(
         if codex_home:
             candidates.append(pathlib.Path(codex_home).expanduser() / "skills/auto-re")
         project_root = ".agents"
+    # Project-level discovery checks this client's cwd registration, plus every
+    # parent up to the repository root only when cwd is inside a Git repository.
+    # Outside a repository no parent directory is loaded, so none is checked.
     current = pathlib.Path.cwd().absolute()
-    for parent in [current, *current.parents]:
-        candidates.append(parent / project_root / "skills/auto-re")
-        if (parent / ".git").exists():
-            break
+    lineage = [current, *current.parents]
+    repository_root = next(
+        (parent for parent in lineage if (parent / ".git").exists()), None
+    )
+    project_directories = (
+        lineage[: lineage.index(repository_root) + 1]
+        if repository_root is not None
+        else [current]
+    )
+    for directory in project_directories:
+        candidates.append(directory / project_root / "skills/auto-re")
     return candidates
 
 

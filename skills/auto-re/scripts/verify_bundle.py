@@ -560,8 +560,10 @@ def validate_manifest(path: pathlib.Path) -> dict[str, Any]:
 
     rows, total_payload_bytes = prepare_manifest_rows(manifest.get("files"))
 
+    # Canonical temp root: receipt paths must not carry system aliases (macOS /var -> /private/var).
+    temporary_root = pathlib.Path(tempfile.gettempdir()).resolve(strict=True)
     verified_root = pathlib.Path(
-        tempfile.mkdtemp(prefix=VERIFIED_ROOT_PREFIX)
+        tempfile.mkdtemp(prefix=VERIFIED_ROOT_PREFIX, dir=temporary_root)
     )
     cleanup_token = secrets.token_hex(32)
     validated: list[dict[str, Any]] = []

@@ -93,8 +93,26 @@ instead of reanalysis. This read-only helper uses RFC 6901 string pointers,
 preserves complete values and ancestor/summary boundaries, and returns at most
 16 KiB including its envelope. Source number literals are re-emitted exactly
 (no binary64 rounding or underflow), and the byte budget counts those exact
-literals; float overflow is still rejected. Input is capped at 64 MiB; parsing
-can use more memory. The view does not certify source semantics or analysis completeness.
+literals; float overflow is still rejected. Parsing preserves the sign of integer
+`-0` as well as floating `-0.0` in data, boundaries,
+compact catalogs, and complete fallbacks. Integer contract fields still validate
+as integers; booleans and numeric strings do not gain integer admission.
+Input is capped at 64 MiB; parsing can use more memory. The view does not certify
+source semantics or analysis completeness.
+Array pages count the actual final envelope, including the newline. A complete
+terminal suffix within the requested limit is considered before smaller prefixes:
+omitting `next_offset` can make that final page fit even when a prefix would not.
+The reader never exceeds the requested item limit or skips an oversized first item.
+Symlink policy: the file itself must be a regular, non-symlink file. The reader
+walks the path component by component from the filesystem root. On POSIX it
+follows a symlinked ancestor only when that link is a system alias: the link
+sits directly in the filesystem root `/`, is owned by uid 0, and `/` is owned by
+uid 0 and is not group- or other-writable (macOS `/var` -> `/private/var`). It then keeps checking the
+alias target the same way, and `source.path` reports the resolved path. Every
+other linked ancestor, including user-created links and any link on Windows, is
+rejected with `source_unavailable`, and a path with `..` keeps the fully strict
+walk (`link/../x` is rejected). To read an untrusted or user-linked tree, run the
+verifier first and read the verified copy.
 
 Default `--mode value` preserves the original v1 view and complete values.
 For array pages, use the returned `selection.next_offset` (not requested limit)
@@ -121,6 +139,10 @@ JSON, enormous boundaries (`boundary_too_large`), and a first scalar/key that
 cannot fit (`value_too_large`) fail explicitly. Child pointers over 1024 UTF-8
 bytes fail without truncation. Not every pointer is finitely readable. Use a
 deeper field or verified original JSON and host file tools when sufficient.
+Keys whose child pointer contains NUL fail with `pointer_not_cli_representable`
+because a process argument cannot carry NUL. The key is never skipped or
+renamed; read the containing object in `value` mode when it fits, or inspect
+the verified original JSON. Other control characters keep their exact values.
 All views remain semantics-not-validated and `analysis_completeness=not_evaluated`;
 a view cannot be passed to the continuation runner.
 
@@ -132,7 +154,7 @@ results, or clean files. Existing explicit verifier cleanup remains unchanged.
 
 ## Retained scope: create, replay, bounded read
 
-For CLI and Skill 0.1.14, use explicit replay when the retained analysis already
+For CLI and Skill 0.1.15, use explicit replay when the retained analysis already
 contains the requested evidence. Check `auto-re-cli --version` and local
 `archive --help` / `replay --help`; these commands do not provide automatic reuse.
 Run one static analysis first and save its JSON outside the checkout. Record its
@@ -327,6 +349,14 @@ For typed `kind=data_xrefs`, the current CLI emits `data_xrefs.page` and
 without a `stage` only when its known reason and argv command agree; a present
 but malformed stage or a duplicate stage is rejected. The adapter does not
 change the original JSON or grant a new command permission.
+
+For typed `kind=aarch64_reference_slices`, the current CLI emits the
+`aarch64_refs.page` (`reason=record_limit`) and `aarch64_refs.instruction_limit`
+(`reason=instruction_limit`) stages, also in `--spill-dir` manifests. The runner
+does not yet accept native `aarch64_reference_slices` results (they stop with
+`unsupported_result_kind`), so for such a result run its `argv[]` directly as an
+argument vector with your own new `--output` path; the runner's output and
+receipt checks do not apply to that call.
 
 Execute `argv[]` as an argument vector, not through `sh -c`, `eval`, or string
 concatenation. Review that the command remains `auto-re-cli`, static-only, and

@@ -27,13 +27,13 @@ class SkillDoctorRegistrationTests(unittest.TestCase):
 
     def install(self, root, agent=None):
         root.mkdir(parents=True)
-        (root / 'SKILL.md').write_text('---\nname: auto-re\n---\n')
-        (root / 'VERSION').write_text('0.1.14\n')
+        (root / 'SKILL.md').write_text('---\nname: auto-re\ndescription: Controlled test registration\n---\n')
+        (root / 'VERSION').write_text('0.1.15\n')
         if agent is not None:
             files = ['SKILL.md', 'VERSION']
             (root / '.autore-managed.json').write_text(json.dumps({
                 'schema_version': 1, 'kind': 'skill-install', 'skill': 'auto-re',
-                'version': '0.1.14', 'agent': agent, 'managed_files': files,
+                'version': '0.1.15', 'agent': agent, 'managed_files': files,
                 'sha256': doctor.installed_skill_digest(root, files),
             }))
         return root
@@ -42,7 +42,7 @@ class SkillDoctorRegistrationTests(unittest.TestCase):
         with patch.object(Path, 'home', return_value=self.home), \
                 patch.object(Path, 'cwd', return_value=self.project), \
                 patch.object(doctor.os, 'environ', environment or {}), \
-                patch.object(doctor.process_control, 'probe_output', return_value=b'auto-re-cli 0.1.14\n'):
+                patch.object(doctor.process_control, 'probe_output', return_value=b'auto-re-cli 0.1.15\n'):
             return doctor.diagnose(root, executable=self.cli)
 
     def test_default_dual_client_installations_are_independently_ready(self):

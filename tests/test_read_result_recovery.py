@@ -122,6 +122,36 @@ class RecoveryViewTests(unittest.TestCase):
             offset = page['selection']['next_offset']
         self.assertEqual(names, list(obj))
 
+    def test_nul_keys_fail_explicitly_without_losing_parent_evidence(self):
+        for position in range(3):
+            with self.subTest(position=position):
+                keys = ['first', 'last']
+                keys.insert(position, 'nul\x00key')
+                obj = {key: index for index, key in enumerate(keys)}
+                self.write({'obj': obj})
+                error = self.run_helper('/obj', '--mode', 'keys', ok=False)
+                self.assertEqual(error['error'], 'pointer_not_cli_representable')
+                self.assertEqual(error['view_schema_version'], 2)
+                self.assertLess(len(json.dumps(error)), 300)
+                self.assertEqual(self.run_helper('/obj')['data'], obj)
+
+    def test_nul_key_continuation_never_skips_the_blocked_key(self):
+        digest = self.write({'obj': {'first': 1, '\x00': 2, 'last': 3}})
+        page = self.run_helper('/obj', '--mode', 'keys', '--limit', '1')
+        self.assertEqual([row['name'] for row in page['data']], ['first'])
+        self.assertTrue(page['selection']['has_more'])
+        self.assertEqual(page['selection']['next_offset'], 1)
+        error = self.run_helper('/obj', '--mode', 'keys', '--offset', '1',
+                                '--expected-sha256', digest, ok=False)
+        self.assertEqual(error['error'], 'pointer_not_cli_representable')
+
+    def test_other_control_and_literal_escape_keys_round_trip_through_cli(self):
+        obj = {'line\nbreak': 1, 'tab\tkey': 2, '\\u0000': 3, 'a/b~汉': 4}
+        self.write({'obj': obj})
+        page = self.run_helper('/obj', '--mode', 'keys')
+        for row in page['data']:
+            self.assertEqual(self.run_helper(row['pointer'])['data'], obj[row['name']])
+
     def test_typed_errors_empty_ranges_and_continuation(self):
         digest = self.write({'obj': {'a': 1}, 'text': '😀', 'array': []})
         cases = [('/text', ['--mode', 'keys'], 'mode_type_mismatch'),

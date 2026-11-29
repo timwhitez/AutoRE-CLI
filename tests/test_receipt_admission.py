@@ -44,7 +44,7 @@ class ReceiptAdmissionTests(unittest.TestCase):
                      "argv": ["auto-re-cli", "report", "missing", "--bundle-dir=" + "A" * 70000]}]
         for change in changes:
             with self.subTest(fields=list(change)), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
+                root = Path(directory).resolve(strict=True)
                 prepared = {**self.prepared(root), **change}
                 with self.assertRaises(runner.ActionError):
                     runner.prepare_action_receipt_paths(prepared, root / "receipt.json")
@@ -114,7 +114,7 @@ class ReceiptAdmissionTests(unittest.TestCase):
         for text in ("A" * 65536, "\U0001f600" * 16384,
                      "\x01" * 30000, '\\"' * 30000):
             with self.subTest(text=text[:2]), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
+                root = Path(directory).resolve(strict=True)
                 prepared = {**self.prepared(root), "reason": text}
                 plan = runner.receipt_budget_plan(prepared, root / "receipt.json.logs")
                 self.assertLessEqual(plan["encoded_upper_bound"], runner.RECEIPT_MAX_BYTES)
@@ -125,7 +125,7 @@ class ReceiptAdmissionTests(unittest.TestCase):
         for status in ("completed", "timed_out", "cancelled", "capture_failed", "cleanup_failed", "output_limit"):
             for code in (0, 23, None, -15):
                 with self.subTest(status=status, code=code), tempfile.TemporaryDirectory() as directory:
-                    root = Path(directory)
+                    root = Path(directory).resolve(strict=True)
                     (root / "input.bin").write_bytes(b"controlled input, never executed")
                     prepared = self.prepared(root)
                     stream = control.CapturedStream(b"", (1 << 64) - 1, "f" * 64, False)
@@ -133,10 +133,10 @@ class ReceiptAdmissionTests(unittest.TestCase):
                         tuple("capture_or_setup_failed: " + "\U0001f600" * 256 for _ in range(8)), code is not None)
                     program_sha = runner.sha256_file(Path(sys.executable).resolve())
                     plan = runner.receipt_budget_plan(prepared, root / "receipt.json.logs",
-                        executable=str(Path(sys.executable).resolve()), program_version="auto-re-cli 0.1.14",
+                        executable=str(Path(sys.executable).resolve()), program_version="auto-re-cli 0.1.15",
                         program_sha256=program_sha, identity=runner.request_identity(prepared["argv"], program_sha),
                         continuation_check="not_requested")
-                    with patch.object(runner, "probe_program_version", return_value="auto-re-cli 0.1.14"), \
+                    with patch.object(runner, "probe_program_version", return_value="auto-re-cli 0.1.15"), \
                          patch.object(control, "run_process", return_value=result):
                         runner.execute_prepared_with_receipt(prepared, Path(sys.executable), root / "receipt.json")
                     receipt = self.roundtrip(root / "receipt.json")
@@ -146,7 +146,7 @@ class ReceiptAdmissionTests(unittest.TestCase):
 
     def test_input_change_writes_roundtrippable_unavailable_identity(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve(strict=True)
             source = root / "input.bin"
             source.write_bytes(b"before")
             prepared = self.prepared(root)
@@ -154,7 +154,7 @@ class ReceiptAdmissionTests(unittest.TestCase):
             def changed(*args, **kwargs):
                 source.write_bytes(b"after")
                 return runner.process_control.ProcessResult(0, "completed", empty, empty, (), True)
-            with patch.object(runner, "probe_program_version", return_value="auto-re-cli 0.1.14"), \
+            with patch.object(runner, "probe_program_version", return_value="auto-re-cli 0.1.15"), \
                  patch.object(runner.process_control, "run_process", side_effect=changed):
                 runner.execute_prepared_with_receipt(prepared, Path(sys.executable), root / "receipt.json")
             receipt = self.roundtrip(root / "receipt.json")
@@ -165,7 +165,7 @@ class ReceiptAdmissionTests(unittest.TestCase):
         for dry_run in (False, True):
             for field in ("reason", "expected_output", "stop_condition", "stage"):
                 with self.subTest(dry_run=dry_run, field=field), tempfile.TemporaryDirectory() as directory:
-                    root = Path(directory)
+                    root = Path(directory).resolve(strict=True)
                     action = {"stage": "next", "reason": "reason", "expected_output": "JSON",
                               "stop_condition": "one run", "argv": ["auto-re-cli", "report", "missing"]}
                     action[field] = "A" * 70000
@@ -187,7 +187,7 @@ class ReceiptAdmissionTests(unittest.TestCase):
 
     def test_no_receipt_retains_large_action_result_metadata_compatibility(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve(strict=True)
             parent = root / "parent.json"
             parent.write_text(json.dumps({"schema_version": "0.1.0", "profile": "ai",
                 "flat": False, "inspections": {}, "recovered_types": [], "functions": [], "binary": {}, "summary": {}, "next_actions": [{"stage": "next", "reason": "A" * 70000,
@@ -204,7 +204,7 @@ class ReceiptAdmissionTests(unittest.TestCase):
     def test_finite_continuation_and_unavailable_identity_outcomes_fit_resolved_plan(self):
         control = runner.process_control
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve(strict=True)
             prepared = self.prepared(root)
             identity = runner._make_request_identity(prepared["argv"], "f" * 64, "f" * 64, 0)
             empty = control.CapturedStream(b"", 0, "f" * 64)
@@ -229,7 +229,7 @@ class ReceiptAdmissionTests(unittest.TestCase):
         control = runner.process_control
         maximum = runner.RECEIPT_UINT_MAX
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve(strict=True)
             prepared = self.prepared(root)
             stream = control.CapturedStream(b"", maximum, "f" * 64, False)
             def value(code=-maximum, duration=maximum, result_stream=stream):
@@ -261,7 +261,7 @@ class ReceiptAdmissionTests(unittest.TestCase):
 
     def test_resolved_program_admission_is_before_analysis_and_file_creation(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve(strict=True)
             prepared = {**self.prepared(root), "reason": "A" * 65536,
                         "expected_output": "A" * 65536, "stop_condition": "A" * 65536}
             plan = runner.receipt_budget_plan(prepared, root / "receipt.json.logs")
