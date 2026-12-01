@@ -6,7 +6,7 @@
   "architecture": {
     "64bit": {
       "url": "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.15/AutoRE-CLI-0.1.15-windows-x86_64.zip",
-      "hash": "bb7b7c4d0b5f31d8cb6a4d2cd480f3f48350499eec53c1ef93ac8ac86c60f7ba"
+      "hash": "6d7ea6b3310763d594b9e6b80c9353c332b2c0a94488fbfbab0b46aefe905a26"
     }
   },
   "extract_dir": "AutoRE-CLI-0.1.15-windows-x86_64",

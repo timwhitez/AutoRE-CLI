@@ -594,7 +594,7 @@ def _run_uninstall_transaction(
                     raise DistributionError(
                         f"preserved skill destination changed type: {destination}"
                     )
-                if skill_file_inventory(destination) != sorted(extras):
+                if sorted(skill_file_inventory(destination)) != sorted(extras):
                     raise DistributionError(
                         "uninstall transaction preserved the wrong skill files: "
                         f"{destination}"
@@ -738,7 +738,7 @@ def _verify_install_mutations(mutations: list[dict[str, Any]]) -> None:
             if (
                 not isinstance(managed_files, list)
                 or any(not isinstance(item, str) for item in managed_files)
-                or skill_file_inventory(destination) != sorted(managed_files)
+                or sorted(skill_file_inventory(destination)) != sorted(managed_files)
                 or installed_skill_digest(destination) != marker.get("sha256")
             ):
                 raise DistributionError(

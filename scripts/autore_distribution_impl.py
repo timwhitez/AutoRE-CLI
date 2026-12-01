@@ -906,7 +906,7 @@ def preflight_skill_install(
         not isinstance(item, str) for item in marker_files
     ):
         raise DistributionError(f"managed skill marker has invalid file list: {destination}")
-    if current_files != sorted(marker_files):
+    if sorted(current_files) != sorted(marker_files):
         raise DistributionError(f"managed skill file-set drift detected: {destination}")
     if installed_skill_digest(destination) != current_marker.get("sha256"):
         raise DistributionError(f"managed skill content drift detected: {destination}")
@@ -1141,7 +1141,7 @@ def command_uninstall(args: argparse.Namespace) -> dict[str, Any]:
                     f"managed {agent} skill is missing files: {missing_files!r}"
                 )
             managed_digest = hashlib.sha256()
-            for relative_text in sorted(managed_files):
+            for relative_text in sorted(managed_files, key=pathlib.PurePath):
                 relative = safe_relative_path(relative_text, "managed skill file")
                 managed_digest.update(relative.as_posix().encode("utf-8"))
                 managed_digest.update(b"\0")

@@ -69,6 +69,11 @@ fail closed. Use `./uninstall.sh` to remove managed files;
 `--force-managed` only covers modified marker-listed files, never unrelated files.
 On Windows use `py -3 scripts/autore_distribution.py` with the same subcommand/options.
 
+If you installed the earlier 0.1.15 candidate from this repository, a normal install
+of the corrected 0.1.15 Skill reports a same-version repack. From the corrected
+distribution, run the ordinary uninstall and install commands with your original
+destination and agent options. An installation of release 0.1.14 can upgrade directly.
+
 ### Other Installation Routes
 
 Package managers install the CLI only. The repository includes a versioned
