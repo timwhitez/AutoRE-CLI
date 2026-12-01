@@ -66,6 +66,9 @@ Skill 文件或目录会 fail closed。`./uninstall.sh` 删除托管文件；`--
 移除 marker 列出的已修改文件，不覆盖无关文件。
 Windows 使用 `py -3 scripts/autore_distribution.py` 加相同子命令和选项。
 
+如果你已从此仓库安装旧的 0.1.15 候选包，直接安装修正后的 0.1.15 Skill 会提示同版本内容有变化。
+请在修正后的分发包中，沿用原来的安装目录和代理选项，先正常卸载，再安装。已安装的正式版 0.1.14 可以直接升级。
+
 ### 其他安装入口
 
 包管理器只安装 CLI。本仓包含版本化 [Scoop manifest](https://github.com/timwhitez/AutoRE-CLI/blob/main/packaging/scoop/autore-cli.json)

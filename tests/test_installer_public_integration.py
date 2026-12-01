@@ -272,6 +272,52 @@ class InstallerPublicIntegrationTests(unittest.TestCase):
         values.update(overrides)
         return argparse.Namespace(**values)
 
+    def test_prefix_paths_keep_writer_digest_across_the_managed_skill_lifecycle(self):
+        fixture = self.release_fixture()
+        source = fixture.root / "skills/auto-re"
+        (source / "notes").mkdir()
+        for relative in ("notes/todo.txt", "notes.md", "A-Mixed.txt"):
+            (source / relative).write_bytes(relative.encode("ascii"))
+            fixture.manifest["skill"]["managed_files"].append("skills/auto-re/" + relative)
+        fixture.save_manifest()
+        fixture.rebuild_checksums()
+        names = [path.relative_to(source).as_posix() for path in sorted(source.rglob("*"))
+                 if path.is_file()]
+        self.assertNotEqual(names, sorted(names))
+        digest = hashlib.sha256()
+        for name in names:
+            digest.update(name.encode("utf-8") + b"\0")
+            digest.update(hashlib.sha256((source / name).read_bytes()).digest())
+        args = self.install_args(skill_only=True, agents="codex",
+                                 codex_home=str(fixture.home), force_managed=False)
+        skill = fixture.home / "skills/auto-re"
+        with mock.patch.object(installer, "distribution_root", return_value=fixture.root):
+            installer.command_install(args)
+            marker_path = skill / installer.SKILL_MARKER
+            marker = json.loads(marker_path.read_bytes())
+            self.assertEqual(marker["managed_files"], names)
+            self.assertEqual(marker["sha256"], digest.hexdigest())
+            # The stored digest binds file identities in writer order even when
+            # another valid marker presents the same names in a different order.
+            marker["managed_files"].reverse()
+            marker_path.write_text(json.dumps(marker), encoding="utf-8")
+            self.assertEqual(installer.command_install(args)["operations"][0]["operation"],
+                             "noop")
+            binary = fixture.root / fixture.manifest["artifacts"][0]["path"]
+            with mock.patch.object(doctor, "probe_cli_version",
+                                   return_value=("0.1.3", "auto-re-cli 0.1.3")):
+                result = doctor.diagnose(skill, executable=binary, candidate_roots=[skill])
+            self.assertTrue(result["managed_content_match"], result)
+            user_files = {"local/todo.txt": b"nested", "local.md": b"top level"}
+            (skill / "local").mkdir()
+            for name, content in user_files.items():
+                (skill / name).write_bytes(content)
+            result = installer.command_uninstall(args)
+            self.assertEqual(result["operations"][0]["extra_files_preserved"],
+                             sorted(user_files))
+            self.assertEqual({path.relative_to(skill).as_posix(): path.read_bytes()
+                              for path in skill.rglob("*") if path.is_file()}, user_files)
+
     @unittest.skipIf(os.name == "nt", "POSIX executable permissions")
     def test_reinstall_reports_missing_execute_permission_without_mutation(self):
         fixture = self.release_fixture()

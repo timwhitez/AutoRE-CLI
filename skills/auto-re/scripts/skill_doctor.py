@@ -313,7 +313,7 @@ def diagnose(
     managed_content_match: Optional[bool] = None
     if marker is not None:
         current_files = skill_file_inventory(active_root)
-        managed_content_match = current_files == sorted(marker["managed_files"]) and (
+        managed_content_match = sorted(current_files) == sorted(marker["managed_files"]) and (
             installed_skill_digest(active_root, current_files) == marker["sha256"]
         )
     warnings: list[str] = []
