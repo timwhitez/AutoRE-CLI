@@ -197,13 +197,16 @@ def _pump(streams, tail_bytes: int, max_output_bytes: Optional[int]) -> tuple[bo
 @contextmanager
 def _signals(cleanup: bool = False):
     previous = {}
+    requested = False
     if threading.current_thread() is threading.main_thread():
         def cancelled(signum, frame):
-            raise KeyboardInterrupt(f"signal {signum}")
+            # Raising here can strand a newly created child or its waitpid lock.
+            nonlocal requested
+            requested = True
         for number in (signal.SIGINT, signal.SIGTERM):
             previous[number] = signal.signal(number, signal.SIG_IGN if cleanup else cancelled)
     try:
-        yield
+        yield lambda: requested
     finally:
         for number, handler in previous.items():
             signal.signal(number, handler)
@@ -285,7 +288,7 @@ def run_process(
     status = "completed"
     diagnostics = []
     deadline = time.monotonic() + timeout_seconds
-    with _signals():
+    with _signals() as signal_requested:
         try:
             if os.name == "nt":
                 job = _WindowsJob()
@@ -309,11 +312,12 @@ def run_process(
             if job is not None:
                 job.assign(process)
                 assert process.stdin is not None
-                process.stdin.write(b"1")
+                if not signal_requested():
+                    process.stdin.write(b"1")
                 process.stdin.close()
             drain_deadline = None
             while True:
-                if cancel_event is not None and cancel_event.is_set():
+                if signal_requested() or (cancel_event is not None and cancel_event.is_set()):
                     status = "cancelled"
                     break
                 if time.monotonic() >= deadline:
@@ -343,6 +347,8 @@ def run_process(
             diagnostics.append(f"capture_or_setup_failed: {str(error)[:DIAGNOSTIC_EXCEPTION_CHARACTERS]}")
         finally:
             with _signals(cleanup=True):
+                if signal_requested():
+                    status = "cancelled"
                 if process is not None:
                     cleanup_errors = _cleanup(process, job, grace_seconds, reap_seconds)
                     diagnostics.extend(cleanup_errors)
