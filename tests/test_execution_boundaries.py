@@ -353,6 +353,43 @@ class ProcessControlTests(unittest.TestCase):
         self.assertTrue(result.leader_reaped)
         self.assert_not_live(int(result.stdout.tail.strip()))
 
+    @unittest.skipUnless(os.name == "posix", "requires POSIX signals")
+    def test_signal_does_not_interrupt_child_ownership_or_poll(self):
+        for phase in ("launch", "poll"):
+            with self.subTest(phase=phase):
+                children = []
+                delivered = False
+                resumed = False
+
+                def signal_during(operation):
+                    nonlocal delivered, resumed
+                    if phase == operation and not delivered:
+                        delivered = True
+                        os.kill(os.getpid(), signal.SIGTERM)
+                        resumed = True
+
+                class ControlledChild(subprocess.Popen):
+                    def __init__(child, *args, **kwargs):
+                        super().__init__(*args, **kwargs)
+                        children.append(child)
+                        signal_during("launch")
+
+                    def poll(child):
+                        signal_during("poll")
+                        return super().poll()
+
+                try:
+                    with patch.object(self.control.subprocess, "Popen", ControlledChild):
+                        result = self.run_program("import time; time.sleep(30)")
+                    self.assertTrue(resumed)
+                    self.assertEqual(result.status, "cancelled")
+                    self.assertTrue(result.leader_reaped, result.diagnostics)
+                finally:
+                    for child in children:
+                        if child.poll() is None:
+                            child.kill()
+                        child.wait(timeout=subprocess_timeout(5))
+
     def test_event_cancellation_reaps_process(self):
         event = threading.Event()
         timer = threading.Timer(0.15, event.set)

@@ -169,7 +169,7 @@ class ReceiptTests(unittest.TestCase):
                     receipt = runner.validate_prior_receipt(runner.load_json_object(
                         root / "receipt.json", policy=runner.RECEIPT_POLICY))
                     self.assertEqual(receipt["execution_status"], "cancelled")
-                    self.assertTrue(receipt["leader_reaped"])
+                    self.assertTrue(receipt["leader_reaped"], receipt["diagnostics"])
                     self.assertNotIn(b"Traceback", err)
                 finally:
                     if process.poll() is None:
