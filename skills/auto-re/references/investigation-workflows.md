@@ -66,6 +66,46 @@ For a large function, prefer an emitted `slice-function` action. Select by an
 existing call target or string reference when available; this is navigation,
 not new recovery.
 
+## Multi-Function Call-Chain Batch And Anti-Anchoring Inspection
+
+When an investigation spans multiple functions, call-chain hops, or inspectors on
+the same frozen binary and installed help lists `batch-query`, avoid dozens of
+sequential single-selector cold CLI runs. Verify the sample SHA-256 once and
+submit a bounded JSON array or JSONL query file:
+
+```json
+[
+  {"id": "die", "command": "die_inspect", "json_profile": "ai"},
+  {"id": "flow", "command": "flow_inspect", "addr": "0x401000", "depth": 2},
+  {"id": "entry", "command": "function", "addr": "0x401000"},
+  {"id": "callee", "command": "function", "addr": "0x401080"},
+  {"id": "embedded", "command": "embedded_inspect"}
+]
+```
+
+```bash
+auto-re-cli batch-query <input> \
+  --expected-sha256 <64-hex> \
+  --queries <queries.json> \
+  --neutralize-local-symbols \
+  --symbol-map-out <results>/symbol-map.json \
+  --output <results>/batch-query.json
+```
+
+Inspect `summary` and each `results[i].status` (`ok`, `truncated`, `timed_out`,
+`error`). An oversized item emits a structured `truncation` receipt without
+aborting sibling selectors; narrow that selector (for example with
+`slice-function` or smaller limits) instead of rerunning the entire batch.
+
+Use `--neutralize-local-symbols` when partially stripped or decoy binaries carry
+misleading benign or standard-library-lookalike local function or package names.
+Recovered non-imported local identifiers become canonical VA-keyed aliases
+(`sub_auto_<va_hex>`) across structured rows and pseudocode call sites while
+verified external OS/PLT/IAT imports remain intact. Reconstruct original symbol
+spellings only during final reporting from the hash-bound `--symbol-map-out`
+sidecar JSON, keeping instruction/constant evidence distinct from unverified
+symbol labels.
+
 ## PE Runtime-Function Bounds
 
 When installed help lists `function-bounds`, query a PE x64 VA before manually

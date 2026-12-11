@@ -120,6 +120,13 @@ For optional `compact_result.py` context reduction of a retained report/decompil
 [compact AI evidence view v1](references/compact-ai-view.md). Retain its hash-bound
 original; compact views are explicitly unsupported action-runner roots.
 
+When installed CLI help lists `batch-query` and `--neutralize-local-symbols`,
+prefer one `batch-query --expected-sha256 <64-hex> --queries <queries.json>`
+call over repeated single-selector cold invocations for multi-function
+call-chain or cross-reference inspection on one frozen input, and add
+`--neutralize-local-symbols --symbol-map-out <new-map.json>` to prevent decoy
+local symbol names from biasing instruction-level triage.
+
 Use [investigation-workflows.md](references/investigation-workflows.md) only for
 the workflow matching the request.
 

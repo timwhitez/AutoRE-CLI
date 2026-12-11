@@ -30,6 +30,7 @@ Load this reference when choosing a command instead of following an emitted
 | UPX stages and evidence | `inspect-upx` | `--format json --json-profile ai` |
 | VMProtect stages/frontiers | `inspect-vmp` | `--format json --json-profile ai` |
 | Experimental LLVM-oriented view | `dump-llvm` | selected function; never authoritative |
+| Multi-selector read-only batch on one frozen input | `batch-query` (when listed by installed help) | `--expected-sha256 <64-hex> --queries <file\|-> --format json` |
 | Multiple samples | `batch` | explicit `--output-dir`, JSON, optional archives |
 | Preserve/replay one result | `archive` / `replay` | JSON |
 | Compare selected functions in two binaries | `compare-functions` (when listed by installed help) | independent left/right VA or symbol selectors, JSON |
@@ -60,15 +61,18 @@ Command-local `--result-contract kinds-v1` is available only on `function`,
 `dump-cfg`, `slice-function`, `inspect-flow`, `dump-il`, `inspect-passes`,
 `decompile` and `report`. It requires `--format json`; decompile/report also
 require `--json-profile ai`. Report bundles reject this selector. The matched
-0.1.15 Skill admits these eight exact roots and legacy roots. Default or explicit
+0.1.16 Skill admits these eight exact roots and legacy roots. Default or explicit
 `--result-contract legacy` preserves existing output; returned continuations
 remain legacy. Older consumers reject selected kinds; do not negotiate or strip
 kinds. Use the original result for actions, never a description, error, reader
 or compact view. Direct known CLI calls remain valid.
 
-Request identity accepts exactly CLI 0.1.15 and audits these options before the
+Request identity accepts exactly CLI 0.1.16 and audits these options before the
 input, including global options before the command and `--` inputs. `describe`
-has no input identity; CLI 0.1.10 is unavailable to this helper. The doctor still
+has no input identity; CLI 0.1.10 is unavailable to this helper. The single-input identity excludes batch-query, which also takes a query plan.
+A manual symbol-map output path is omitted from identity. Continuation actions
+may carry the neutralization switch but cannot inherit a symbol-map output.
+The doctor still
 requires exact CLI/Skill versions and managed content before installed use.
 
 ## Selectors
@@ -166,3 +170,20 @@ For an explicitly derived byte-pair arithmetic plan, use `fold-pair-bytes <plan.
 For selected-function stack/file bytes, use `recover-bytes <input> --addr <address>
 --max-instructions-per-function 256 --output <result.json>`. Inspect input hash,
 read ranges, unknown bytes, `pair_loops`, unresolved reasons and truncation.
+
+When installed help lists `batch-query`, batch multiple read-only selectors
+(`analyze`, `function` / `decompile` by `addr`, `flow_inspect`,
+`go_ai_inspection`, `embedded_inspect`, `die_inspect`) against one verified
+in-memory snapshot:
+
+```bash
+auto-re-cli batch-query <input> --expected-sha256 <64-hex> \
+  --queries <queries.json> --output <results>/batch-query.json
+```
+
+When installed help lists `--neutralize-local-symbols`, pass
+`--neutralize-local-symbols --symbol-map-out <results>/symbol-map.json` on
+`batch-query`, `analyze`, `decompile`, `report` (without `--bundle-dir`),
+`function`, `inspect-flow`, `inspect-go`, or `inspect-die` to project
+non-imported local identifiers into canonical `sub_auto_<va_hex>` aliases while
+preserving verified external OS/PLT/IAT imports.

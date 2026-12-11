@@ -38,7 +38,7 @@ SUPPORTED_PROFILES = frozenset({"ai"})
 SUPPORTED_MANIFEST_KINDS = frozenset({"context_bundle", "agent_spill_manifest"})
 # Audited CLI contract, not an execution authorization list. Keep the release
 # fixture and source Clap drift test in sync when auditing another version.
-IDENTITY_CONTRACT_VERSION = "0.1.15"
+IDENTITY_CONTRACT_VERSION = "0.1.16"
 IDENTITY_GLOBAL_VALUE_OPTIONS = ["--output", "--diagnostic-format"]
 IDENTITY_COMMAND_CONTRACT = {
     "aarch64-refs": {
@@ -54,13 +54,14 @@ IDENTITY_COMMAND_CONTRACT = {
         "classification": "single_input", "aliases": [], "input_position": 1,
         "value_options": (
             "--arch --base-address --entry-address --format --max-functions --max-input-bytes "
-            "--max-instructions-per-function --output --spill-dir --style --diagnostic-format"
+            "--max-instructions-per-function --output --spill-dir --style --diagnostic-format --symbol-map-out"
         ).split(),
-        "switch_options": "--raw-shellcode".split(),
+        "switch_options": "--raw-shellcode --neutralize-local-symbols".split(),
     },
     "archive": {"classification": "archive_replay", "aliases": []},
     "batch": {"classification": "batch", "aliases": []},
     "batch-diff": {"classification": "batch", "aliases": []},
+    "batch-query": {"classification": "batch", "aliases": []},
     "batch-replay": {"classification": "batch", "aliases": []},
     "bench": {
         "classification": "single_input", "aliases": [], "input_position": 1,
@@ -95,9 +96,9 @@ IDENTITY_COMMAND_CONTRACT = {
         "value_options": (
             "--arch --base-address --entry-address --format --function-offset --json-profile "
             "--limit --max-functions --max-input-bytes --max-instructions-per-function "
-            "--max-output-lines --output --spill-dir --style --diagnostic-format --result-contract --function-page-start-cap"
+            "--max-output-lines --output --spill-dir --style --diagnostic-format --result-contract --function-page-start-cap --symbol-map-out"
         ).split(),
-        "switch_options": "--flat --include-noise --raw-shellcode --split-output".split(),
+        "switch_options": "--flat --include-noise --raw-shellcode --split-output --neutralize-local-symbols".split(),
     },
     "describe": {"classification": "metadata_no_input", "aliases": []},
     "diff": {"classification": "archive_replay", "aliases": []},
@@ -144,9 +145,9 @@ IDENTITY_COMMAND_CONTRACT = {
         "value_options": (
             "--addr --arch --base-address --entry-address --format --max-functions "
             "--max-input-bytes --max-instructions-per-function --output --spill-dir --style "
-            "--symbol --diagnostic-format --result-contract"
+            "--symbol --diagnostic-format --result-contract --guarded-case --symbol-map-out"
         ).split(),
-        "switch_options": "--flat --raw-shellcode".split(),
+        "switch_options": "--flat --raw-shellcode --neutralize-local-symbols".split(),
     },
     "function-bounds": {
         "classification": "single_input", "aliases": [], "input_position": 1,
@@ -158,9 +159,9 @@ IDENTITY_COMMAND_CONTRACT = {
         "classification": "single_input", "aliases": [], "input_position": 1,
         "value_options": (
             "--arch --base-address --entry-address --format --json-profile --max-functions "
-            "--max-input-bytes --max-instructions-per-function --output --spill-dir --diagnostic-format"
+            "--max-input-bytes --max-instructions-per-function --output --spill-dir --diagnostic-format --symbol-map-out"
         ).split(),
-        "switch_options": "--raw-shellcode".split(),
+        "switch_options": "--raw-shellcode --neutralize-local-symbols".split(),
     },
     "inspect-embedded": {
         "classification": "single_input", "aliases": [], "input_position": 1,
@@ -175,18 +176,18 @@ IDENTITY_COMMAND_CONTRACT = {
         "value_options": (
             "--addr --arch --base-address --depth --entry-address --format --max-functions "
             "--max-input-bytes --max-instructions-per-function --node-limit --output "
-            "--per-node-limit --spill-dir --symbol --diagnostic-format --result-contract"
+            "--per-node-limit --spill-dir --symbol --diagnostic-format --result-contract --symbol-map-out"
         ).split(),
-        "switch_options": "--raw-shellcode".split(),
+        "switch_options": "--raw-shellcode --neutralize-local-symbols".split(),
     },
     "inspect-go": {
         "classification": "single_input", "aliases": [], "input_position": 1,
         "value_options": (
             "--arch --base-address --entry-address --format --function-offset --json-profile "
             "--limit --max-functions --max-input-bytes --max-instructions-per-function --output "
-            "--spill-dir --diagnostic-format"
+            "--spill-dir --diagnostic-format --symbol-map-out"
         ).split(),
-        "switch_options": "--raw-shellcode".split(),
+        "switch_options": "--raw-shellcode --neutralize-local-symbols".split(),
     },
     "inspect-passes": {
         "classification": "single_input", "aliases": [], "input_position": 1,
@@ -265,9 +266,9 @@ IDENTITY_COMMAND_CONTRACT = {
             "--arch --base-address --bundle-dir --entry-address --flow-depth --flow-node-limit "
             "--flow-per-node-limit --format --function-offset --json-profile --limit "
             "--max-functions --max-input-bytes --max-instructions-per-function --max-output-lines "
-            "--output --sections --spill-dir --style --diagnostic-format --result-contract --function-page-start-cap"
+            "--output --sections --spill-dir --style --diagnostic-format --result-contract --function-page-start-cap --symbol-map-out"
         ).split(),
-        "switch_options": "--flat --include-noise --raw-shellcode --split-output".split(),
+        "switch_options": "--flat --include-noise --raw-shellcode --split-output --neutralize-local-symbols".split(),
     },
     "slice-function": {
         "classification": "single_input", "aliases": [], "input_position": 1,
@@ -279,7 +280,7 @@ IDENTITY_COMMAND_CONTRACT = {
         "switch_options": "--raw-shellcode".split(),
     },
 }
-FORBIDDEN_FLAGS = {"--execute"}
+FORBIDDEN_FLAGS = {"--execute", "--symbol-map-out"}
 COMMAND_OWNED_SINK_FLAGS = {"--bundle-dir", "--spill-dir"}
 CONTROL_READ_CHUNK_BYTES = 64 * 1024
 LOG_TAIL_BYTES = 1024 * 1024
@@ -793,7 +794,7 @@ def _identity_argv_shape(argv: list[str]) -> tuple[int | None, set[int], str]:
         elif argument.startswith("-") and not positional_only:
             flag, equals, _value = argument.partition("=")
             if flag in contract["value_options"]:
-                if flag in COMMAND_OWNED_SINK_FLAGS | {"--output"}:
+                if flag in COMMAND_OWNED_SINK_FLAGS | {"--output", "--symbol-map-out"}:
                     sinks.add(index)
                     if not equals:
                         sinks.add(index + 1)

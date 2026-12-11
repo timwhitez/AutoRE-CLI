@@ -1,26 +1,26 @@
 class AutoreCli < Formula
   desc "Bounded static reverse engineering for analysts and AI agents"
   homepage "https://github.com/timwhitez/AutoRE-CLI"
-  version "0.1.15"
+  version "0.1.16"
   license "MIT"
 
   on_macos do
     if Hardware::CPU.arm?
-      url "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.15/AutoRE-CLI-0.1.15-macos-arm64.tar.gz"
-      sha256 "fcd118cf5dda2ccfd5589ae98debfade7588565bf8b1da96686f18be5fbe336e"
+      url "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.16/AutoRE-CLI-0.1.16-macos-arm64.tar.gz"
+      sha256 "4cff211d612effcab0c1d88e70207008fb6d208c94c48dbafc4a38e907ac98d7"
     else
-      url "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.15/AutoRE-CLI-0.1.15-macos-x86_64.tar.gz"
-      sha256 "988b4f5122427950ab75f8a4bfc86e242e0de121432fb1bc649728298f526c3e"
+      url "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.16/AutoRE-CLI-0.1.16-macos-x86_64.tar.gz"
+      sha256 "fa373e1926adcdbf20fdfa1bdffc6878fecaf0ec5ef7afeecc075e1f43ce6f79"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm? && Hardware::CPU.is_64_bit?
-      url "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.15/AutoRE-CLI-0.1.15-linux-arm64.tar.gz"
-      sha256 "efc4d798f6af892d92cac7c344b0214760ebbadb49af5dbd63c8fd5a4ce0b551"
+      url "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.16/AutoRE-CLI-0.1.16-linux-arm64.tar.gz"
+      sha256 "0075a5b8ac999c9757b6331649644753637c1f272122b10b1422afdaae7e2457"
     elsif Hardware::CPU.intel? && Hardware::CPU.is_64_bit?
-      url "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.15/AutoRE-CLI-0.1.15-linux-x86_64.tar.gz"
-      sha256 "b05e3fb46053f6995c5e1a5d435794125466e30308e977888ec406b9b8678524"
+      url "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.16/AutoRE-CLI-0.1.16-linux-x86_64.tar.gz"
+      sha256 "6ab4d3a1691ad3a1a84786ae20e87c69028327987ef495624a8cbbb5b6747e5d"
     else
       odie "AutoRE-CLI has no release for this Linux architecture"
     end

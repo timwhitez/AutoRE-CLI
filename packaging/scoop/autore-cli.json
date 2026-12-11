@@ -1,15 +1,15 @@
 {
-  "version": "0.1.15",
+  "version": "0.1.16",
   "description": "Bounded static reverse engineering for analysts and AI agents",
   "homepage": "https://github.com/timwhitez/AutoRE-CLI",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.15/AutoRE-CLI-0.1.15-windows-x86_64.zip",
-      "hash": "6d7ea6b3310763d594b9e6b80c9353c332b2c0a94488fbfbab0b46aefe905a26"
+      "url": "https://github.com/timwhitez/AutoRE-CLI/releases/download/v0.1.16/AutoRE-CLI-0.1.16-windows-x86_64.zip",
+      "hash": "6329fded8b1151e190fa2b99ccfddea4fab43571ae7db0e204fddb9c6b3d5ed9"
     }
   },
-  "extract_dir": "AutoRE-CLI-0.1.15-windows-x86_64",
+  "extract_dir": "AutoRE-CLI-0.1.16-windows-x86_64",
   "bin": [
     [
       "bin\\windows-x86_64\\auto-re-cli.exe",

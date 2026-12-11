@@ -80,12 +80,13 @@ synthetic data matching controlled static-analysis artifact shapes; generated
 analysis results and target binaries are not packaged. Direct host reads of a
 verified original artifact remain valid. Views cannot be action-runner roots.
 
-Request identity tests pin the CLI 0.1.15 command contract and option arities in
-`fixtures/cli_identity_0_1_15.json`. The table covers all subcommands, including
-metadata-only `describe`, global `--diagnostic-format`, and the eight local
-`--result-contract` selectors. Exact 0.1.15 pairing is required; older or
-unknown versions yield `unsupported_command`. The 0.1.10 fixture remains
-historical. This tests
+Request identity tests pin the CLI 0.1.16 command contract and option arities in
+`fixtures/cli_identity_0_1_16.json`. The table covers all subcommands, including
+batch `batch-query` and metadata/no-input `describe` exclusions, single-input
+guarded-case and symbol-neutralization options, global `--diagnostic-format`
+and command-local `--result-contract` on its eight commands. Exact CLI 0.1.16
+pairing is required; 0.1.10 and unknown versions yield `unsupported_command`.
+The historical 0.1.10 fixture remains frozen. This tests
 identity coverage, independently of execution admission. Source tests compare
 the fixture with the actual Clap model; public tests need no Rust toolchain.
 
@@ -96,7 +97,7 @@ against the frozen DTOs. The public 0.1.10 binary lacks the selector; these
 fixtures alone do not certify a release or installed pair. The suite checks P0/C1 and producer-verified
 P1/C1, mutations, passive additive evidence and command-bound first evidence.
 C0/P1 selected forms are unsupported and fail closed. Consumer C and producer P
-are assigned to the matching 0.1.15 release. Installed-pair and upgrade evidence
+are assigned to the matching 0.1.16 release. Installed-pair and upgrade evidence
 is recorded separately from checkout tests.
 
 Task outcomes are evaluated by the maintainer-only

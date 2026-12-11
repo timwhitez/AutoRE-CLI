@@ -4,6 +4,14 @@ All notable changes to the public AutoRE-CLI distribution are recorded here.
 
 ## [Unreleased]
 
+## [0.1.16] - 2026-12-11
+
+- Ship five rebuilt platform binaries and the matching 0.1.16 Skill.
+- Add hash-pinned, read-only batch queries for multiple selectors on one input.
+- Improve function and call recovery on stripped images, Go return analysis, and parameter counts for selected x86-64 glibc indirect function resolvers.
+- Include the Skill fix for cancellation during controlled subprocess startup or polling.
+- See the [release notes](release-notes/v0.1.16.md) for provenance and platform coverage.
+
 ## [0.1.15] - 2026-11-29
 
 - Fix bare batch-manifest paths, exact JSON integer handling, hyphen-prefixed inputs in function continuations and zero-length function pages.
