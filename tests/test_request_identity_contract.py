@@ -16,7 +16,7 @@ SPEC = importlib.util.spec_from_file_location(
     "identity_runner", ROOT / "skills/auto-re/scripts/run_next_action.py")
 runner = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(runner)
-CONTRACT = json.loads((Path(__file__).parent / "fixtures/cli_identity_0_1_15.json").read_text())
+CONTRACT = json.loads((Path(__file__).parent / "fixtures/cli_identity_0_1_16.json").read_text())
 VERSION = "auto-re-cli " + CONTRACT["version"]
 
 
@@ -181,8 +181,21 @@ class RequestIdentityContractTests(unittest.TestCase):
         reordered = self.identity(["report", str(self.input), "--format=json"])[0]
         self.assertNotEqual(reordered, expected)
 
+    def test_symbol_map_is_a_manual_sidecar_and_not_part_of_request_identity(self):
+        args = ["function", str(self.input), "--neutralize-local-symbols"]
+        original, reason = self.identity(args)
+        self.assertEqual(reason, "available")
+        for sink in (["--symbol-map-out", "map.json"], ["--symbol-map-out=map.json"]):
+            with self.subTest(sink=sink):
+                self.assertEqual(self.identity(args + sink)[0], original)
+                action = ["auto-re-cli", *args, *sink]
+                with self.assertRaisesRegex(runner.ActionError, "forbidden action flag"):
+                    runner.validate_argv(action)
+                with self.assertRaisesRegex(runner.ActionError, "forbidden action flag"):
+                    runner.validate_prepared_argv(action + ["--output", "out.json"], command_owned_sink=False)
+
     def test_release_version_mismatch_does_not_hash_input(self):
-        for version in ("auto-re-cli 0.1.9", "auto-re-cli 0.1.10", "auto-re-cli 0.1.11", "auto-re-cli 0.1.12", "auto-re-cli 0.1.13", "auto-re-cli 0.1.14", "auto-re-cli 1.2.3", "", None):
+        for version in ("auto-re-cli 0.1.9", "auto-re-cli 0.1.10", "auto-re-cli 0.1.11", "auto-re-cli 0.1.12", "auto-re-cli 0.1.13", "auto-re-cli 0.1.14", "auto-re-cli 0.1.15", "auto-re-cli 1.2.3", "", None):
             with self.subTest(version=version), patch.object(runner.os, "open") as opened:
                 self.assertEqual(self.identity(["dump-il", str(self.input)], version)[1], "unsupported_command")
                 opened.assert_not_called()
